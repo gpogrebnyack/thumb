@@ -1,0 +1,6 @@
+build/
+dmg_staging/
+*.dmg
+xcuserdata/
+DerivedData/
+.DS_Store
