@@ -23,7 +23,7 @@ enum FFmpeg {
         to output: URL,
         onProgress: @escaping @MainActor (Double) -> Void
     ) async throws {
-        let duration = await duration(of: input)
+        let source = await probe(input)
         try Task.checkCancellation()
 
         // ffmpeg writes to a temporary folder on the same volume, so a stopped or
@@ -37,23 +37,24 @@ enum FFmpeg {
         defer { try? FileManager.default.removeItem(at: folder) }
         let draft = folder.appendingPathComponent(output.lastPathComponent)
 
-        let result = try await run("ffmpeg", arguments: [
-            "-nostdin", "-v", "error",
-            "-i", input.path,
-            "-c:v", "libx264",
-            "-crf", "28",
-            "-preset", "medium",
-            "-c:a", "copy",
-            "-y",
-            "-progress", "pipe:1",
-            draft.path,
-        ]) { line in
-            guard duration > 0,
-                  line.hasPrefix("out_time_us="),
-                  let microseconds = Double(line.dropFirst("out_time_us=".count))
-            else { return }
-            let progress = min(max(microseconds / 1_000_000 / duration, 0), 1)
-            await onProgress(progress)
+        func encode(audioTracks: [Int]?) async throws -> (status: Int32, errorOutput: String) {
+            try await run("ffmpeg", arguments: arguments(
+                from: input, to: draft, source: source, audioTracks: audioTracks
+            )) { line in
+                guard source.duration > 0,
+                      line.hasPrefix("out_time_us="),
+                      let microseconds = Double(line.dropFirst("out_time_us=".count))
+                else { return }
+                let progress = min(max(microseconds / 1_000_000 / source.duration, 0), 1)
+                await onProgress(progress)
+            }
+        }
+
+        var result = try await encode(audioTracks: source.audioTracks)
+        // If ffmpeg can't copy one of the tracks, the first one alone is better
+        // than no video at all.
+        if let tracks = source.audioTracks, tracks.count > 1, result.status != 0, !Task.isCancelled {
+            result = try await encode(audioTracks: [tracks[0]])
         }
         try Task.checkCancellation()
         guard result.status == 0 else {
@@ -67,16 +68,83 @@ enum FFmpeg {
         }
     }
 
-    /// Duration in seconds, or 0 when ffprobe can't tell.
-    private static func duration(of url: URL) async -> Double {
+    private static func arguments(
+        from input: URL,
+        to draft: URL,
+        source: Source,
+        audioTracks: [Int]?
+    ) -> [String] {
+        var arguments = ["-nostdin", "-v", "error", "-i", input.path]
+        if let audioTracks {
+            arguments += ["-map", "0:V:0"]
+            arguments += audioTracks.flatMap { ["-map", "0:\($0)"] }
+            if draft.pathExtension.lowercased() == "mkv" {
+                arguments += ["-map", "0:s?", "-c:s", "copy"]
+            }
+        }
+        // Left to itself, ffmpeg copies the metadata without the date.
+        arguments += ["-map_metadata", "0"]
+        if let date = source.captureDate {
+            arguments += ["-metadata", "creation_time=\(date)"]
+        }
+        arguments += ["-c:v", "libx264", "-crf", "28", "-preset", "medium"]
+        if VideoItem.isWebM(input) {
+            // The result is an MP4. QuickTime can't play WebM's audio in it, and
+            // H.264 needs even dimensions, which recordings of a window may lack.
+            arguments += ["-c:a", "aac", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2"]
+        } else {
+            arguments += ["-c:a", "copy"]
+        }
+        return arguments + ["-y", "-progress", "pipe:1", draft.path]
+    }
+
+    // MARK: Source
+
+    private struct Source {
+        /// In seconds, or 0 when ffprobe can't tell.
+        var duration = 0.0
+        /// Indices of the audio tracks to keep, or `nil` if there's no choice to
+        /// make. Left to itself, ffmpeg keeps only one.
+        var audioTracks: [Int]?
+        /// When an Apple device shot the video. Unlike `creation_time`, it
+        /// survives an export from Photos.
+        var captureDate: String?
+    }
+
+    private struct ProbeOutput: Decodable {
+        struct Stream: Decodable {
+            let index: Int
+            let codec_type: String?
+            let codec_tag_string: String?
+        }
+        struct Format: Decodable {
+            let duration: String?
+            let tags: [String: String]?
+        }
+        let streams: [Stream]?
+        let format: Format?
+    }
+
+    private static func probe(_ url: URL) async -> Source {
         var output = ""
         _ = try? await run("ffprobe", arguments: [
             "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
+            "-show_entries", "format=duration:format_tags:stream=index,codec_type,codec_tag_string",
+            "-of", "json",
             url.path,
         ]) { output += $0 }
-        return Double(output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        guard let probe = try? JSONDecoder().decode(ProbeOutput.self, from: Data(output.utf8)) else {
+            return Source()
+        }
+        let audio = probe.streams?.filter { $0.codec_type == "audio" } ?? []
+        // ffmpeg copies the spatial audio of an iPhone video in a way that
+        // players can't read. The same sound is in the regular track next to it.
+        let tracks = audio.filter { $0.codec_tag_string != "apac" }.map(\.index)
+        return Source(
+            duration: probe.format?.duration.flatMap(Double.init) ?? 0,
+            audioTracks: audio.count > 1 && !tracks.isEmpty ? tracks : nil,
+            captureDate: probe.format?.tags?["com.apple.quicktime.creationdate"]
+        )
     }
 
     // MARK: Processes
