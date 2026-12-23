@@ -11,6 +11,10 @@
 		A10002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20002 /* ContentView.swift */; };
 		A10003 /* VideoCompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20003 /* VideoCompressor.swift */; };
 		A10004 /* VideoItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20004 /* VideoItem.swift */; };
+		A10006 /* FFmpeg.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20007 /* FFmpeg.swift */; };
+		A10007 /* VideoRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20008 /* VideoRow.swift */; };
+		A10008 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20009 /* Updater.swift */; };
+		A10009 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AB0002 /* Sparkle */; };
 		A10005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20006 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -19,6 +23,9 @@
 		A20002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20003 /* VideoCompressor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoCompressor.swift; sourceTree = "<group>"; };
 		A20004 /* VideoItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoItem.swift; sourceTree = "<group>"; };
+		A20007 /* FFmpeg.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpeg.swift; sourceTree = "<group>"; };
+		A20008 /* VideoRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRow.swift; sourceTree = "<group>"; };
+		A20009 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		A20005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A30001 /* Thumb.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Thumb.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -29,6 +36,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10009 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -61,6 +69,9 @@
 				A20002 /* ContentView.swift */,
 				A20003 /* VideoCompressor.swift */,
 				A20004 /* VideoItem.swift */,
+				A20007 /* FFmpeg.swift */,
+				A20008 /* VideoRow.swift */,
+				A20009 /* Updater.swift */,
 				A20005 /* Info.plist */,
 				A20006 /* Assets.xcassets */,
 			);
@@ -91,6 +102,9 @@
 			dependencies = (
 			);
 			name = Thumb;
+			packageProductDependencies = (
+				AB0002 /* Sparkle */,
+			);
 			productName = Thumb;
 			productReference = A30001 /* Thumb.app */;
 			productType = "com.apple.product-type.application";
@@ -114,6 +128,9 @@
 				Base,
 			);
 			mainGroup = A50001;
+			packageReferences = (
+				AB0001 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = A50003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -132,6 +149,9 @@
 				A10002 /* ContentView.swift in Sources */,
 				A10003 /* VideoCompressor.swift in Sources */,
 				A10004 /* VideoItem.swift in Sources */,
+				A10006 /* FFmpeg.swift in Sources */,
+				A10007 /* VideoRow.swift in Sources */,
+				A10008 /* Updater.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,6 +271,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AB0001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 2.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AB0002 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AB0001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A90001 /* Project object */;
 }

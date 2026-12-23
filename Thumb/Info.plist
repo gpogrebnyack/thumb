@@ -7,19 +7,22 @@
 	<key>CFBundleIdentifier</key>
 	<string>com.thumb.videocompressor</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>
 	<string>Thumb</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
+	<!-- The feed is attached to every GitHub release; /latest/download/ points at the newest one.
+	     scripts/release.sh reads the repository from this address. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/gpogrebnyack/thumb/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>sUbDxyG7KSfzXO1gg20DaV6SNxz0CK1wxI2OWv1oanw=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 </dict>
 </plist>

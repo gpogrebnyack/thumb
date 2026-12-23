@@ -1,47 +1,46 @@
 import Foundation
+import UniformTypeIdentifiers
 
 enum CompressionStatus: Equatable {
-    case pending
+    case waiting
     case compressing
     case done
-    case error(String)
+    case failed(String)
 }
 
+@MainActor
 @Observable
-final class VideoItem: Identifiable, @unchecked Sendable {
-    let id = UUID()
+final class VideoItem: Identifiable {
+    nonisolated static let supportedExtensions = ["mp4", "mov", "avi", "mkv", "m4v", "webm"]
+    nonisolated static let supportedTypes = supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+
+    nonisolated let id = UUID()
     let url: URL
-    var status: CompressionStatus = .pending
-    var progress: Double = 0
-    var duration: Double = 0
-    var originalSize: Int64 = 0
+    let originalSize: Int64
+    var status: CompressionStatus = .waiting
+    /// From 0 to 1, or `nil` until ffmpeg reports how far along it is.
+    var progress: Double?
     var compressedSize: Int64 = 0
-    var outputURL: URL {
-        let dir = url.deletingLastPathComponent()
-        let name = url.deletingPathExtension().lastPathComponent
-        let ext = url.pathExtension
-        return dir.appendingPathComponent("\(name)_compressed.\(ext)")
+
+    init(url: URL) {
+        self.url = url
+        originalSize = Self.fileSize(at: url)
     }
 
     var fileName: String { url.lastPathComponent }
 
-    var sizeReduction: Double? {
-        guard originalSize > 0, compressedSize > 0 else { return nil }
-        return 1.0 - Double(compressedSize) / Double(originalSize)
+    var outputURL: URL {
+        let name = url.deletingPathExtension().lastPathComponent
+        return url.deletingLastPathComponent()
+            .appendingPathComponent("\(name)_compressed")
+            .appendingPathExtension(url.pathExtension)
     }
 
-    nonisolated(unsafe) static let sizeFormatter: ByteCountFormatter = {
-        let f = ByteCountFormatter()
-        f.countStyle = .file
-        return f
-    }()
-
-    func formattedSize(_ bytes: Int64) -> String {
-        Self.sizeFormatter.string(fromByteCount: bytes)
+    nonisolated static func isSupported(_ url: URL) -> Bool {
+        supportedExtensions.contains(url.pathExtension.lowercased())
     }
 
-    init(url: URL) {
-        self.url = url
-        self.originalSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+    nonisolated static func fileSize(at url: URL) -> Int64 {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
     }
 }

@@ -2,188 +2,153 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var compressor = VideoCompressor()
-    @State private var isDragOver = false
+    @Bindable var compressor: VideoCompressor
+    @State private var isDropTargeted = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Drop zone
-            dropZone
-                .padding()
+        VideoList(compressor: compressor)
+            .frame(minWidth: 500, minHeight: 280)
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(.tint, lineWidth: 3)
+                        .padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL], delegate: VideoDropDelegate(isTargeted: $isDropTargeted) {
+                compressor.add($0)
+            })
+            .fileImporter(
+                isPresented: $compressor.isChoosingVideos,
+                allowedContentTypes: VideoItem.supportedTypes,
+                allowsMultipleSelection: true
+            ) { result in
+                if case .success(let urls) = result { compressor.add(urls) }
+            }
+            .navigationSubtitle(subtitle)
+            .toolbar { QueueToolbar(compressor: compressor) }
+    }
 
-            Divider()
+    private var subtitle: Text {
+        let waiting = compressor.items.count { $0.status == .waiting }
+        if compressor.isCompressing {
+            return waiting > 0 ? Text("Compressing, \(waiting) waiting") : Text("Compressing")
+        }
+        let count = compressor.items.count
+        return count > 0 ? Text("^[\(count) video](inflect: true)") : Text(verbatim: "")
+    }
+}
 
-            // File list
-            if compressor.items.isEmpty {
-                Spacer()
-                Text("No files added")
-                    .foregroundStyle(.secondary)
-                Spacer()
+private struct QueueToolbar: ToolbarContent {
+    let compressor: VideoCompressor
+
+    var body: some ToolbarContent {
+        // Spacers keep the text buttons from sharing a background with the icon.
+        if compressor.hasCompleted {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Clear") { compressor.clearCompleted() }
+                    .help("Remove compressed videos from the list. The files stay where they are.")
+            }
+            if #available(macOS 26, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Add Videos", systemImage: "plus") { compressor.isChoosingVideos = true }
+                .help("Add videos to the queue")
+        }
+        if #available(macOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            if compressor.isCompressing {
+                Button("Stop") { compressor.stop() }
+                    .keyboardShortcut(".")
+                    .help("Stop compressing")
             } else {
-                List {
-                    ForEach(compressor.items) { item in
-                        VideoItemRow(item: item, onRemove: {
-                            compressor.removeItem(item)
-                        })
-                    }
-                }
-                .listStyle(.inset)
-            }
-
-            Divider()
-
-            // Bottom bar
-            HStack {
-                if compressor.items.contains(where: { $0.status == .done }) {
-                    Button("Clear Completed") {
-                        compressor.clearCompleted()
-                    }
-                }
-
-                Spacer()
-
-                Text("\(compressor.items.count) file(s)")
-                    .foregroundStyle(.secondary)
-
-                Button("Compress All") {
-                    compressor.compressAll()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(compressor.isCompressing || compressor.items.isEmpty)
-            }
-            .padding()
-        }
-        .frame(minWidth: 500, minHeight: 400)
-    }
-
-    private var dropZone: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    isDragOver ? Color.accentColor : Color.secondary.opacity(0.4),
-                    style: StrokeStyle(lineWidth: 2, dash: [8])
-                )
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(isDragOver ? Color.accentColor.opacity(0.1) : Color.clear)
-                )
-
-            VStack(spacing: 8) {
-                Image(systemName: "film")
-                    .font(.system(size: 32))
-                    .foregroundStyle(.secondary)
-                Text("Drop video files here")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(height: 120)
-        .onDrop(of: [.fileURL], isTargeted: $isDragOver) { providers in
-            handleDrop(providers)
-            return true
-        }
-    }
-
-    private func handleDrop(_ providers: [NSItemProvider]) {
-        for provider in providers {
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-                guard let data = data as? Data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-
-                let videoExtensions = ["mp4", "mov", "avi", "mkv", "m4v", "webm"]
-                guard videoExtensions.contains(url.pathExtension.lowercased()) else { return }
-
-                Task { @MainActor in
-                    compressor.addFiles([url])
-                }
+                Button("Compress") { compressor.start() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return)
+                    .disabled(!compressor.hasWaiting)
+                    .help("Compress all waiting videos")
             }
         }
     }
 }
 
-struct VideoItemRow: View {
-    let item: VideoItem
-    let onRemove: () -> Void
+private struct VideoList: View {
+    @Bindable var compressor: VideoCompressor
+    @FocusState private var isListFocused: Bool
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.fileName)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-
-                HStack(spacing: 4) {
-                    Text(item.formattedSize(item.originalSize))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    if item.status == .done, item.compressedSize > 0 {
-                        Text("→")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(item.formattedSize(item.compressedSize))
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                        if let reduction = item.sizeReduction {
-                            Text("(\(Int(reduction * 100))%)")
-                                .font(.caption)
-                                .foregroundStyle(.green)
-                        }
-                    }
-                }
-
-                switch item.status {
-                case .pending:
-                    Text("Pending")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                case .compressing:
-                    ProgressView(value: item.progress)
-                        .progressViewStyle(.linear)
-                    Text("\(Int(item.progress * 100))%")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                case .done:
-                    EmptyView()
-                case .error(let msg):
-                    Text("Error: \(msg)")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(2)
-                }
+        if compressor.items.isEmpty {
+            ContentUnavailableView {
+                Label("No Videos", systemImage: "film")
+            } description: {
+                Text("Drag videos here to compress them. Each compressed copy is saved next to the original.")
+            } actions: {
+                Button("Add Videos…") { compressor.isChoosingVideos = true }
             }
-
-            Spacer()
-
-            statusIcon
-
-            if item.status == .pending {
-                Button(role: .destructive) {
-                    onRemove()
-                } label: {
-                    Image(systemName: "xmark.circle")
-                }
-                .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List(compressor.items, selection: $compressor.selection) { item in
+                VideoRow(item: item, compressor: compressor)
+            }
+            .listStyle(.inset)
+            // The first videos replace the empty state; let the keyboard act on them.
+            .focused($isListFocused)
+            .onAppear { isListFocused = true }
+            .onDeleteCommand { compressor.remove(compressor.selection) }
+            .contextMenu(forSelectionType: VideoItem.ID.self) { ids in
+                VideoContextMenu(ids: ids, compressor: compressor)
+            } primaryAction: { ids in
+                compressor.open(ids)
             }
         }
-        .padding(.vertical, 4)
+    }
+}
+
+private struct VideoContextMenu: View {
+    let ids: Set<VideoItem.ID>
+    let compressor: VideoCompressor
+
+    var body: some View {
+        if !ids.isEmpty {
+            Button("Open") { compressor.open(ids) }
+            Button("Show in Finder") { compressor.showInFinder(ids) }
+            if compressor.containsFailed(ids) {
+                Button("Try Again") { compressor.retry(ids) }
+            }
+            Divider()
+            Button("Remove from List") { compressor.remove(ids) }
+        }
+    }
+}
+
+/// Accepts a drag only if it contains videos, so the window doesn't light up
+/// for files it would ignore.
+private struct VideoDropDelegate: DropDelegate {
+    @Binding var isTargeted: Bool
+    let onDrop: ([URL]) -> Void
+
+    private var draggedVideos: [URL] {
+        let urls = NSPasteboard(name: .drag).readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]
+        return (urls ?? []).filter(VideoItem.isSupported)
     }
 
-    @ViewBuilder
-    private var statusIcon: some View {
-        switch item.status {
-        case .pending:
-            Image(systemName: "clock")
-                .foregroundStyle(.secondary)
-        case .compressing:
-            ProgressView()
-                .controlSize(.small)
-        case .done:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .error:
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
-        }
+    func validateDrop(info: DropInfo) -> Bool { !draggedVideos.isEmpty }
+    func dropEntered(info: DropInfo) { isTargeted = true }
+    func dropExited(info: DropInfo) { isTargeted = false }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted = false
+        let videos = draggedVideos
+        onDrop(videos)
+        return !videos.isEmpty
     }
 }
